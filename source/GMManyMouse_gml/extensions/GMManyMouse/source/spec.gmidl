@@ -1,0 +1,362 @@
+[gml_api]
+module GMManyMouse;
+
+// GMManyMouse: several mice and keyboards on one computer, each told apart, so every player of a party game can have
+// their own mouse or keyboard.
+//
+// Flow: manymouse_start(ManyMouseFlags.Mice | ManyMouseFlags.Keyboards, callback) -> callback(ManyMouseEvent) for every
+// device plugged in (Added, also once for each device already there), unplugged (Removed), button, wheel, key and
+// typed text -> read the state of any device whenever you like (manymouse_mouse_get_x, manymouse_key_is_down...) ->
+// manymouse_stop(). Everything stops by itself at the end of the game.
+//
+// Every device has a number (id) that stays the same while the game runs, also when it is unplugged and plugged in
+// again, and a text (uid) that stays the same from one run to the next on the same computer and port.
+//
+// Functions that do something return a ManyMouseError (Ok = 0, failures < 0); manymouse_last_error() explains the last
+// failure. Phones and browsers have the same functions: they answer NotSupported.
+//
+// Every mouse has its own cursor: a point inside an area (by default the game window's size, in pixels) that its own
+// movements push around. The system cursor can be hidden or held inside the window: manymouse_set_cursor_mode.
+//
+// Made-up devices for tests and for trying a game with one mouse: manymouse_test_add_device and the other
+// manymouse_test_ functions. They go through the same path as real ones.
+
+// ------------------------------------------------------------------------------------------------ enums
+
+[global, bind = typed_gml]
+enum ManyMouseError : int32
+{
+    Ok = 0,
+    NotSupported = -1,     // this platform can't tell devices apart (phones, browsers)
+    NotStarted = -2,       // call manymouse_start first
+    InvalidArgument = -3,
+    InvalidDevice = -4,    // no device has this id (or it is the wrong kind for this call)
+    PermissionNeeded = -5, // macOS: needs Input Monitoring (manymouse_request_permission); Linux without X11: see the README
+    NoWindow = -6,         // the game's window was not found
+    Failed = -7            // the system refused: manymouse_last_error() has the details
+}
+
+// What manymouse_start listens to: add them together
+[global, bind = typed_gml]
+enum ManyMouseFlags : int32
+{
+    Mice = 1,
+    Keyboards = 2,
+    // Also while another program is in front. Off: nothing is read while the game is in the back, and buttons and keys
+    // held when it lost the front are let go (with their ButtonUp / KeyUp events).
+    Background = 4,
+    // A Motion event for every movement (at most one per mouse about every 8 ms). Off: read the positions instead.
+    MotionEvents = 8,
+    // Windows: input made by programs (SendInput, remote desktops, on-screen keyboards) carries no device. With this
+    // flag it comes as one more mouse and keyboard with the uid "injected"; without it, it is left out.
+    InjectedDevice = 16
+}
+
+[global, bind = typed_gml]
+enum ManyMouseKind : int32
+{
+    Mouse = 0,
+    Keyboard = 1
+}
+
+[global, bind = typed_gml]
+enum ManyMouseEventType : int32
+{
+    Added = 0,       // a device is there (at manymouse_start for every device, later when one is plugged in)
+    Removed = 1,     // unplugged (its id stays known: plugged in again, it comes back with the same id)
+    ButtonDown = 2,
+    ButtonUp = 3,
+    Wheel = 4,       // wheel_x / wheel_y: notches, 1 is one click of an ordinary wheel
+    Motion = 5,      // only with ManyMouseFlags.MotionEvents
+    KeyDown = 6,     // repeat is true for the keyboard's own repeats while a key is held
+    KeyUp = 7,
+    Text = 8         // text: what the key typed, with this keyboard's own Shift and Caps Lock
+}
+
+// Mouse buttons
+[global, bind = typed_gml]
+enum ManyMouseButton : int32
+{
+    Left = 0,
+    Right = 1,
+    Middle = 2,
+    Back = 3,
+    Forward = 4
+}
+
+[global, bind = typed_gml]
+enum ManyMouseCursorMode : int32
+{
+    Normal = 0,
+    Hidden = 1,      // the system cursor is not drawn over the game's window
+    Locked = 2       // hidden, and held inside the game's window so a click can't land on another program
+}
+
+// Where a key is, for keys that are there twice
+[global, bind = typed_gml]
+enum ManyMouseKeyLocation : int32
+{
+    Standard = 0,
+    Left = 1,
+    Right = 2,
+    Numpad = 3
+}
+
+[global, bind = typed_gml]
+enum ManyMousePermission : int32
+{
+    NotNeeded = 0,   // this system asks no permission
+    Granted = 1,
+    Denied = 2,      // the player said no: only System Settings can change it now
+    NotAsked = 3     // manymouse_request_permission() asks
+}
+
+// ------------------------------------------------------------------------------------------------ structs
+
+// The argument of the manymouse_start callback
+[global]
+class `[[ManyMouseEvent]]` prototype Object
+{
+    // ManyMouseEventType
+    [field] property type : int32 { get; set; }
+    // The device's id
+    [field] property device : int32 { get; set; }
+    // ManyMouseKind
+    [field] property kind : int32 { get; set; }
+    // ButtonDown / ButtonUp: ManyMouseButton (0 to 15)
+    [field] property button : int32 { get; set; }
+    // KeyDown / KeyUp: the key as GameMaker's vk_ and ord() codes (vk_shift, vk_control and vk_alt for both sides)
+    [field] property key : int32 { get; set; }
+    // KeyDown / KeyUp: ManyMouseKeyLocation
+    [field] property location : int32 { get; set; }
+    // KeyDown / KeyUp: the system's own code of the key (Windows scan code, macOS HID usage, Linux evdev code)
+    [field] property scancode : int32 { get; set; }
+    [field] property repeat : bool { get; set; }
+    // Text: what was typed
+    [field] property text : string { get; set; }
+    // Motion: the movement since the last Motion event of this mouse, in the mouse's own counts
+    [field] property dx : real { get; set; }
+    [field] property dy : real { get; set; }
+    // Wheel: notches; wheel_y above 0 is away from the player, wheel_x above 0 is to the right
+    [field] property wheel_x : real { get; set; }
+    [field] property wheel_y : real { get; set; }
+    // Mouse events: this mouse's cursor after the event
+    [field] property x : real { get; set; }
+    [field] property y : real { get; set; }
+    // The device's name and uid, on every event, so a callback never needs to look them up
+    [field] property name : string { get; set; }
+    [field] property uid : string { get; set; }
+    // ms since manymouse_start
+    [field] property time : real { get; set; }
+}
+
+// One device
+[global]
+class `[[ManyMouseDevice]]` prototype Object
+{
+    [field] property id : int32 { get; set; }
+    // ManyMouseKind
+    [field] property kind : int32 { get; set; }
+    [field] property name : string { get; set; }
+    [field] property uid : string { get; set; }
+    // USB ids where the system tells them, else 0
+    [field] property vendor_id : int32 { get; set; }
+    [field] property product_id : int32 { get; set; }
+    [field] property connected : bool { get; set; }
+    // A made-up device (manymouse_test_add_device) or the injected device
+    [field] property is_virtual : bool { get; set; }
+    // A mouse that tells where it is, not how far it went (a drawing tablet, a remote desktop, many virtual machines)
+    [field] property is_absolute : bool { get; set; }
+}
+
+[global]
+class `[[ManyMouseDeviceList]]` prototype Object
+{
+    // ManyMouseError
+    [field] property error : int32 { get; set; }
+    [field] property count : int32 { get; set; }
+    // In the order they were found
+    [field, type_hint = `ManyMouseDevice[]`]
+    property devices : gmval { get; set; }
+}
+
+// ------------------------------------------------------------------------------------------------ library
+
+// "GMManyMouse 1.0.0 (windows)"
+[global]
+function manymouse_get_version() : string;
+
+// The ManyMouseError of the last call that can fail
+[global]
+function manymouse_last_error_code() : int32;
+
+// The same in words, "" after a success
+[global]
+function manymouse_last_error() : string;
+
+// true where devices can be told apart (Windows, macOS, Linux)
+[global]
+function manymouse_is_supported() : bool;
+
+// How the devices are read now: "Raw Input", "IOKit HID", "XInput2", "evdev" or "evdev + XInput2" ("" when not running)
+[global]
+function manymouse_get_backend() : string;
+
+// Starts listening (ManyMouseFlags). callback(ManyMouseEvent) gets every event; the first ones are an Added for every
+// device already there. A second start while running returns InvalidArgument: stop first.
+[global]
+function manymouse_start(flags : int32, callback : func) : int32;
+
+// Stops listening and forgets the callback. Device ids stay known for a later manymouse_start.
+[global]
+function manymouse_stop() : int32;
+
+[global]
+function manymouse_is_running() : bool;
+
+// Stops everything and gives the system cursor back. Runs by itself at the end of the game.
+[global, finish_fn]
+function manymouse_shutdown() : unit;
+
+// Uses this native window as the game's, instead of the one found by itself: int64(window_handle()). 0: find it again.
+[global]
+function manymouse_set_window_handle(handle : real) : int32;
+
+// ------------------------------------------------------------------------------------------------ devices
+
+// The devices seen since the game started, unplugged ones too (connected = false). kind: ManyMouseKind, or -1 for both.
+[global, bind = typed_gml, type_hint = `ManyMouseDeviceList`]
+function manymouse_get_devices(kind : int32) : gmval;
+
+// How many are plugged in now. kind: ManyMouseKind, or -1 for both.
+[global]
+function manymouse_device_count(kind : int32) : int32;
+
+[global]
+function manymouse_device_exists(id : int32) : bool;
+
+[global]
+function manymouse_device_is_connected(id : int32) : bool;
+
+// ManyMouseKind, -1 for an unknown id
+[global]
+function manymouse_device_get_kind(id : int32) : int32;
+
+// "" for an unknown id
+[global]
+function manymouse_device_get_name(id : int32) : string;
+
+[global]
+function manymouse_device_get_uid(id : int32) : string;
+
+// The id of the device with this uid (kept in a save file from an earlier run, say), -1 when it hasn't been seen
+[global]
+function manymouse_device_find(uid : string) : int32;
+
+// ------------------------------------------------------------------------------------------------ mice
+
+// The area every mouse cursor stays in, in your own units (room, GUI or window pixels). By default: 0, 0 and the game
+// window's size in pixels when manymouse_start ran. Cursors already outside are moved in.
+[global]
+function manymouse_set_area(x1 : real, y1 : real, x2 : real, y2 : real) : int32;
+
+// How far a cursor goes for one count of the mouse (1 by default). id -1: every mouse, also the ones not seen yet.
+[global]
+function manymouse_set_sensitivity(id : int32, value : real) : int32;
+
+// The mouse's cursor, inside the area
+[global]
+function manymouse_mouse_get_x(id : int32) : real;
+
+[global]
+function manymouse_mouse_get_y(id : int32) : real;
+
+// Puts the mouse's cursor somewhere (clamped to the area)
+[global]
+function manymouse_mouse_set_position(id : int32, x : real, y : real) : int32;
+
+// Everything this mouse moved since it was found, in its own counts, not clamped (subtract last step's value for the
+// movement of a step)
+[global]
+function manymouse_mouse_get_motion_x(id : int32) : real;
+
+[global]
+function manymouse_mouse_get_motion_y(id : int32) : real;
+
+// All the notches turned since it was found (above 0: away from the player)
+[global]
+function manymouse_mouse_get_wheel(id : int32) : real;
+
+// Sideways (above 0: to the right)
+[global]
+function manymouse_mouse_get_wheel_x(id : int32) : real;
+
+// Is this button of this mouse held? (ManyMouseButton)
+[global]
+function manymouse_mouse_button_is_down(id : int32, button : int32) : bool;
+
+// ------------------------------------------------------------------------------------------------ keyboards
+
+// Is this key of this keyboard held? key: vk_ or ord() codes; vk_shift, vk_control and vk_alt mean either side,
+// vk_lshift, vk_rshift and the like one side.
+[global]
+function manymouse_key_is_down(id : int32, key : int32) : bool;
+
+// How many keys of this keyboard are held now
+[global]
+function manymouse_key_count_down(id : int32) : int32;
+
+// ------------------------------------------------------------------------------------------------ system cursor
+
+// ManyMouseCursorMode. Locked holds the cursor in the window while the game is in front and lets it go while it is
+// not; manymouse_shutdown gives it back.
+[global]
+function manymouse_set_cursor_mode(mode : int32) : int32;
+
+[global]
+function manymouse_get_cursor_mode() : int32;
+
+// ------------------------------------------------------------------------------------------------ permission
+
+// macOS asks the player before a program may read mice and keyboards one by one (Input Monitoring): until it is
+// granted, manymouse_start returns PermissionNeeded. It never asks by itself.
+// ManyMousePermission; NotNeeded on Windows and Linux.
+[global]
+function manymouse_get_permission() : int32;
+
+// Shows the system's question (only once: after a no, only System Settings can change it). Call manymouse_start again
+// after a yes; the system may want the game started again.
+[global]
+function manymouse_request_permission() : int32;
+
+// ------------------------------------------------------------------------------------------------ made-up devices
+
+// Adds a made-up device (ManyMouseKind) and returns its id (< 0: a ManyMouseError). The same uid again gives the same
+// id back, plugged in again. Needs manymouse_start; works on every desktop system.
+[global]
+function manymouse_test_add_device(kind : int32, name : string, uid : string) : int32;
+
+// Unplugs a made-up device
+[global]
+function manymouse_test_remove_device(id : int32) : int32;
+
+[global]
+function manymouse_test_motion(id : int32, dx : real, dy : real) : int32;
+
+// Makes the made-up mouse absolute and puts it at x, y (0 to 1 over the area)
+[global]
+function manymouse_test_absolute(id : int32, x : real, y : real) : int32;
+
+[global]
+function manymouse_test_button(id : int32, button : int32, down : bool) : int32;
+
+[global]
+function manymouse_test_wheel(id : int32, wheel_x : real, wheel_y : real) : int32;
+
+// A key (vk_ code) going down or up, and the text it types when it goes down ("" for none)
+[global]
+function manymouse_test_key(id : int32, key : int32, down : bool, text : string) : int32;
+
+// Makes the game count as in front (1) or not (0) for the Background flag; -1 goes back to the real answer
+[global]
+function manymouse_test_focus(focused : int32) : int32;

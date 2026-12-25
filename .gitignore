@@ -1,0 +1,10 @@
+# build trees
+**/source/out/
+**/source/build/
+output/
+# binaries built by CMake into the extension folder
+source/GMManyMouse_gml/extensions/GMManyMouse/*.pdb
+source/GMManyMouse_gml/extensions/GMManyMouse/*.lib
+source/GMManyMouse_gml/extensions/GMManyMouse/*.exp
+.DS_Store
+_work/
