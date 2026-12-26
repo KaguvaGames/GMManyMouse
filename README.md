@@ -14,6 +14,19 @@ device in or out mid-game is an event. Functions start with **`manymouse_`**.
 
 On **Android, iOS and HTML5** the same functions exist and answer `NotSupported`, so a game can keep its calls.
 
+## When to use it
+
+**A good choice for:**
+
+- Party games at one computer where every player has their own mouse or keyboard.
+- Typing races and pointing games that must know which keyboard or mouse was used.
+
+**Better with something else:**
+
+- One mouse and one keyboard: GameMaker's own mouse and keyboard functions are enough.
+- Two players who can share one keyboard: give each their own keys with keyboard_check, with no permission questions on a Mac.
+- Players without spare mice: use gamepads, or GMPhoneController, which turns their phones into controllers.
+
 ## Quick start
 
 ```gml
