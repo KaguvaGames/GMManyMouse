@@ -160,10 +160,10 @@ function DemoParty() constructor
         {
             var _why = manymouse_last_error();
             if (error == ManyMouseError.NotSupported) _why = "Several mice and keyboards can be told apart on Windows, macOS and Linux only.";
-            if (error == ManyMouseError.PermissionNeeded) _why = "macOS needs the Input Monitoring permission to read mice and keyboards: press P to ask (then allow YoYo Runner or the game).";
+            if (error == ManyMouseError.PermissionNeeded) _why = "macOS needs the Input Monitoring permission to read mice and keyboards: press P to ask for it.";
             demo_box(24, 110, DEMO_W - 48, 70, #4a2a2a);
             demo_text(40, 124, _why, c_white, 1.2);
-            demo_text(40, 152, $"manymouse_start returned {error}: {manymouse_last_error()}", DEMO_SOFT);
+            demo_text(40, 152, string_copy($"{error}: {manymouse_last_error()}", 1, 118), DEMO_SOFT);
         }
         // the devices
         var _y = 200;
