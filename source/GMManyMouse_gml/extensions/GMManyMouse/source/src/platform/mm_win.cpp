@@ -1,6 +1,6 @@
 // Windows: Raw Input for mice and keyboards on one thread with a hidden message window.
 // Based on ManyMouse's windows_wminput.c by Ryan C. Gordon (zlib licence, see third_party/manymouse/LICENSE.txt);
-// altered by Kaguva Games: keyboards, plug and unplug (RIDEV_DEVNOTIFY), device paths as stable ids, product names,
+// altered by Kaguva: keyboards, plug and unplug (RIDEV_DEVNOTIFY), device paths as stable ids, product names,
 // absolute devices, input that carries no device, and C++ instead of the ManyMouse event queue.
 #ifndef NOMINMAX
 #define NOMINMAX

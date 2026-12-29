@@ -1,7 +1,7 @@
 // Linux: every mouse and keyboard from evdev (/dev/input/event*) where the game may read the device files, and from XInput 2
 // raw events (one slave device per physical device, no special rights) for the rest on an X11 desktop.
 // Based on ManyMouse's linux_evdev.c and x11_xinput2.c by Ryan C. Gordon (zlib licence, see third_party/manymouse/LICENSE.txt);
-// altered by Kaguva Games: keyboards, plug and unplug (inotify, XI_HierarchyChanged), both sources at once without doubles,
+// altered by Kaguva: keyboards, plug and unplug (inotify, XI_HierarchyChanged), both sources at once without doubles,
 // stable ids from sysfs, touchpads as relative mice, absolute tablets, focus and the system cursor, C++.
 #include <dirent.h>
 #include <dlfcn.h>

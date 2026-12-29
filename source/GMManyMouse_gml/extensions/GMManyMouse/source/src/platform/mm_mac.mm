@@ -1,6 +1,6 @@
 // macOS: IOKit HID (IOHIDManager) for mice and keyboards, on a thread with its own run loop.
 // Based on ManyMouse's macosx_hidmanager.c by Ryan C. Gordon (zlib licence, see third_party/manymouse/LICENSE.txt);
-// altered by Kaguva Games: keyboards (with the Input Monitoring permission), plug and unplug, stable ids, absolute devices,
+// altered by Kaguva: keyboards (with the Input Monitoring permission), plug and unplug, stable ids, absolute devices,
 // text through the keyboard layout, focus and the system cursor, Objective-C++.
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>

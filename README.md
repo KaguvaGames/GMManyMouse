@@ -134,10 +134,10 @@ they are not USB hardware.
 
 ## Credits and licence
 
-Free, also in games you sell: show **"Uses GMManyMouse by Kaguva Games"** in your credits. See [LICENSE](LICENSE).
+Free, also in games you sell: show **"Uses GMManyMouse by Kaguva"** in your credits. See [LICENSE](LICENSE).
 
 The platform code is based on [ManyMouse](https://icculus.org/manymouse/) by Ryan C. Gordon (zlib licence), altered by
-Kaguva Games; see [third_party/manymouse](source/GMManyMouse_gml/extensions/GMManyMouse/source/third_party/manymouse).
+Kaguva; see [third_party/manymouse](source/GMManyMouse_gml/extensions/GMManyMouse/source/third_party/manymouse).
 
 Others: [GameMaker Raw Input](https://yellowafterlife.itch.io/gamemaker-raw-input) by YellowAfterlife is a paid,
 Windows-only extension with similar aims.
